@@ -290,8 +290,64 @@ python3 scripts/es_bulk_loader.py \
 - `load_fit_to_es.py` — deprecated wrapper; use `scripts/es_bulk_loader.py` instead.
 - `scripts/es_bulk_loader.py` — production-ready bulk loader with retry logic, progress tracking, and detailed logging.
 - `scripts/export_kibana_dashboard.py` — utility to export dashboards from Kibana to NDJSON format.
-- `garmin/` — directory containing Garmin `.fit` files.
+- `garmin/sync_fit_files.py` — auto-syncs new `.FIT` activities from Garmin Connect into `garmin/`.
+- `garmin/` — directory containing Garmin `.fit` files (gitignored, private).
 - `kibana/cyclist_dashboard.ndjson` — pre-configured Kibana dashboard with 10 Lens visualizations (NDJSON format). Automatically imported during setup.
+
+## Auto-sync: Garmin Connect → Elasticsearch
+
+`garmin/sync_fit_files.py` completes the pipeline from Garmin Connect to Kibana:
+
+1. Exchanges your Garmin Personal API key for a 24h OAuth2 bearer token
+2. Searches for activities newer than the last sync
+3. Downloads each activity's `.FIT` file into `garmin/`
+4. **(with `AUTO_LOAD=1`)** runs `scripts/es_bulk_loader.py` to index everything into Elasticsearch
+5. Updates a state file so re-runs only pull new activities
+
+### Run it locally
+
+```bash
+# 1. Start Elasticsearch + Kibana (see Quick run above)
+# 2. Copy .env.example to .env and add your Garmin Personal API key
+cp .env.example .env
+# edit .env, set GARMIN_API_KEY=GCDC_...
+
+# 3. Install deps
+python3 -m venv elk_env
+source elk_env/bin/activate
+pip install fitparse "elasticsearch<9" pandas tqdm
+
+# 4. Sync + load (downloads new activities and indexes them)
+export $(grep -v '^#' .env | xargs)
+AUTO_LOAD=1 python3 garmin/sync_fit_files.py
+```
+
+### GitHub Actions
+
+`.github/workflows/sync-fit.yml` runs the same sync + load every 6 hours (and on
+`workflow_dispatch`). Add your key as a repository secret:
+
+- **Secret name:** `GARMIN_API_KEY`
+- **Value:** your Garmin Connect Personal API key (starts with `GCDC_`)
+
+The workflow spins up an Elasticsearch service container, syncs new `.FIT` files, and
+auto-loads them into Elasticsearch. View the data at `http://localhost:5601` (locally)
+or in your own ELK stack.
+
+### Environment variables
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `GARMIN_API_KEY` | — | Garmin Connect Personal API key (required) |
+| `GARMIN_DATA_DIR` | `garmin` | Directory to save `.FIT` files into |
+| `STATE_FILE` | `garmin/.sync_state.json` | JSON state tracking last sync |
+| `DRY_RUN` | `0` | Set `1` to list new activities without downloading |
+| `AUTO_LOAD` | `0` | Set `1` to index newly downloaded files into Elasticsearch |
+| `LOOKBACK_DAYS` | `30` | First-run lookback window in days |
+| `ES_HOST` | `http://localhost:9200` | Elasticsearch URL for auto-load |
+
+`.env` and `garmin/*.fit` are gitignored and never committed.
+
 
 ## Feedback & Collaboration
 

@@ -1,12 +1,28 @@
-.DS_Store
+# Python
 __pycache__/
-*.pyc
-*.pyo
-*.log
-elk_env/
-.venv/
+*.py[cod]
+*$py.class
 *.egg-info/
-dist/
-build/
-plan/
+.venv/
+env/
+venv/
+
+# Logs
+*.log
+elk_fit_setup.log
+es_bulk_loader.log
+es_bulk_failures.log
+
+# ELK / Docker
+elk_env/
+elk-stack/
+
+# Apple Health export (private)
 watch/apple_health_export/export.xml
+
+# --- Garmin FIT sync (PRIVATE — do not commit) ---
+garmin/*.fit
+garmin/.sync_state.json
+
+# OS
+.DS_Store
